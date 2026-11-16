@@ -11,15 +11,15 @@
   "author": "Sukka <https://skk.moe>",
   "license": "MIT",
   "devDependencies": {
-    "@eslint-sukka/node": "^9.1.0",
-    "@eslint-sukka/react": "^9.1.0",
-    "@eslint-sukka/shared": "^9.1.0",
-    "eslint": "^10.11.0",
-    "eslint-config-sukka": "^9.1.0",
-    "eslint-formatter-sukka": "^9.1.0",
+    "@eslint-sukka/node": "^9.2.1",
+    "@eslint-sukka/react": "^9.2.1",
+    "@eslint-sukka/shared": "^9.2.1",
+    "eslint": "^10.15.0",
+    "eslint-config-sukka": "^9.2.1",
+    "eslint-formatter-sukka": "^9.2.1",
     "eslint-plugin-testing-library": "^7.16.2",
-    "turbo": "^2.11.3",
+    "turbo": "^2.11.11",
     "typescript": "^6.0.3"
   },
-  "packageManager": "pnpm@11.27.1"
+  "packageManager": "pnpm@11.28.12"
 }
