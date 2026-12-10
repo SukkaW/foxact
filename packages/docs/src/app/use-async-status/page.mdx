@@ -1,0 +1,133 @@
+---
+title: useAsyncStatus
+---
+
+# useAsyncStatus
+
+import ExportMetaInfo from '../../components/export-meta-info';
+
+<ExportMetaInfo />
+
+Track the status (`isPending`, `data`, `error`) of imperative async calls and promises with lazy dependency tracking and immediate pending updates — including inside React 19 `<form action>` and `startTransition`.
+
+## Why not plain `useState` or `useTransition`?
+
+- **`useState`**: Inside a React 19 `<form action>` or `startTransition`, calling `setIsPending(true)` before the first `await` is deferred until the transition finishes — by which time `setIsPending(false)` has already committed, so `isPending: true` is never rendered (see [vercel/swr#4247](https://github.com/vercel/swr/issues/4247)).
+- **`useTransition`**: `startTransition` returns `void` instead of the `Promise`, and will escalate uncaught rejections to the nearest `<ErrorBoundary>`. React 19 also batches concurrent async transitions together globally — a slow async transition in one component can keep unrelated components' `isPending` flags `true` and delay unrelated transitions, such as route navigations.
+
+`useAsyncStatus` updates `isPending` immediately even inside `<form action>` (via `useSyncExternalStore` to force immediate updates), keeps each hook instance isolated from unrelated transitions, returns the tracked `Promise` for imperative `try` / `catch`, and updates `isPending`, `data`, and `error` together in a single render.
+
+## Usage
+
+### Tracking an async function or promise
+
+Pass an async function `() => PromiseLike<R> | R` or a `PromiseLike<R>` directly to `track`. `track` returns a `Promise` that settles with the same value or rejection reason so you can handle results and errors at the call site.
+
+```tsx copy
+import { useCallback } from 'react';
+import { useAsyncStatus } from 'foxact/use-async-status';
+
+function SomeSubmitButton() {
+  const { isPending, track } = useAsyncStatus();
+
+  return (
+    <button
+      type="button"
+      disabled={isPending}
+      onClick={useCallback(async () => {
+        try {
+          // await some async operation here
+          const result = await track(someAsyncOperation());
+          toast.success({ title: 'Operation successful.' });
+        } catch {
+          toast.error({ title: 'Operation failed.' });
+        }
+      }, [track])}
+    >
+      {isPending ? 'Opening...' : 'Open Web Session'}
+    </button>
+  );
+}
+```
+
+### Inside `<form action>`
+
+`isPending` flips to `true` immediately even when `track` is awaited inside a React 19 `<form action>`, and can be read anywhere in the component tree (not only in child components via `useFormStatus`).
+
+```tsx copy
+import { useAsyncStatus } from 'foxact/use-async-status';
+
+function ProfileForm() {
+  const { isPending, data, error, track } = useAsyncStatus<{ username: string }>();
+
+  async function formAction(formData: FormData) {
+    const username = String(formData.get('username') ?? '');
+    await track(updateUsername(username));
+  }
+
+  return (
+    <form action={formAction}>
+      <input name="username" />
+      <button type="submit" disabled={isPending}>
+        {isPending ? 'Saving...' : 'Update'}
+      </button>
+      {data && <p>Saved: {data.username}</p>}
+      {error && <p>Failed to save</p>}
+    </form>
+  );
+}
+```
+
+### Inline async callbacks and sync functions
+
+When passing a callback to `track`, synchronous throws are recorded in `error` and returned as a rejected `Promise`, while synchronous return values update `data` (and clear `error`) without flashing `isPending`.
+
+```tsx copy
+const result = await track(async () => {
+  const token = await getToken();
+  return exchangeSession(token);
+});
+```
+
+### Typed `data` and `reset()`
+
+Specify `<T>` when reading hoisted `data`. Calling `reset()` clears `data` and `error` and immediately resets `isPending` to `false`.
+
+```tsx copy
+const { isPending, data, error, track, reset } = useAsyncStatus<User>();
+```
+
+## Behavior
+
+- Concurrent calls to `track` are allowed. Only the latest call updates `isPending`, `data`, and `error` — stale slower calls are ignored once superseded, while every caller's returned `Promise` still resolves or rejects with its own outcome.
+- Rejections and synchronous throws are recorded in `error` without clearing the previous `data`, and never trigger an `<ErrorBoundary>`. The next successful settlement clears `error` to `undefined`.
+- `reset()` immediately clears `data`, `error`, and `isPending`, and discards any still-running promises started before `reset()` so their eventual settlement does not affect subsequent state.
+- `track` and `reset` are referentially stable across re-renders.
+
+## Dependency tracking and re-render optimization
+
+`isPending`, `data`, and `error` track render dependencies lazily (the same pattern as [`useStateWithDeps`](/use-state-with-deps)).
+
+When using `useAsyncStatus` in another hook, delegate property access through getters so dependency tracking is preserved:
+
+```ts copy
+function useMutation<D>(mutateFn: () => Promise<D>) {
+  const status = useAsyncStatus<D>();
+  const { track, reset } = status;
+
+  const trigger = useCallback(() => track(mutateFn()), [mutateFn, track]);
+
+  // DON'T DO THIS! Spread will break dependency tracking!
+  // return { trigger, reset, ...status };
+  //
+  // Instead, do this:
+  return {
+    trigger,
+    reset,
+    get data() { return status.data; },
+    get error() { return status.error; },
+    get isMutating() { return status.isPending; }
+  } as const;
+
+}
+```

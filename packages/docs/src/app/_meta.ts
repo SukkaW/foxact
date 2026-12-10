@@ -40,6 +40,7 @@ export default {
     title: 'Hooks'
   },
   'use-abortable-effect': {},
+  'use-async-status': {},
   'use-clipboard': {},
   'use-component-will-receive-update': {},
   'use-composition-input': {},
