@@ -1,3 +1,34 @@
+# 0.3.13
+
+**Core Changes**
+
+- Introduce `useAsyncStatus`, a React hook for tracking the status (`isPending`, `data`, `error`) of imperative async calls and promises with re-render optimization like dependency tracking and React 19 `<form action>` support. A typical usage would be like the following:
+
+```tsx
+import { useAsyncStatus } from 'foxact/use-async-status';
+
+function Example() {
+  const { isPending, data, error, track } = useAsyncStatus();
+
+  async function handleSubmit(formData: FormData) {
+    try {
+      const result = await track(someAsyncOperation(formData));
+      console.log('Success:', result);
+    } catch (err) {
+      console.error('Error:', err);
+    }
+  }
+
+  return (
+    <form action={handleSubmit}>
+      <button type="submit" disabled={isPending}>
+        {isPending ? 'Loading...' : 'Click Me'}
+      </button>
+    </form>
+  );
+}
+```
+
 # 0.3.12
 
 **Core Changes**
