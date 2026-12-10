@@ -69,8 +69,12 @@ export function createMagicPortal(name = '(Anoymous)'): [
   function PortalContent({ children }: React.PropsWithChildren) {
     const targetDOMNode = usePortalTargetDOMNode();
 
-    if (typeof window === 'undefined') return null;
-    if (!targetDOMNode) return null;
+    if (
+      (typeof window === 'undefined')
+      || !targetDOMNode
+    ) {
+      return null;
+    }
 
     return createPortal(children, targetDOMNode);
   }

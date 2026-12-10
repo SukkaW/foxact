@@ -1,3 +1,4 @@
+/* eslint-disable sukka/unicorn/prefer-combined-guards -- readability */
 const RE_SAFARI = /version\/[\d._].*?safari/i;
 const RE_MOBILE_SAFARI = /mobile safari [\d._]+/i;
 

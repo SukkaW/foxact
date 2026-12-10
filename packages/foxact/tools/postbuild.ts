@@ -31,7 +31,7 @@ function copyAndCreateFiles() {
   ]);
 }
 
-async function createPackageJson(entries: Record<string, string>) {
+async function createPackageJson(entries: Promise<Record<string, string>>) {
   const packageJsonCopy = JSON.parse(
     await fsp.readFile(path.resolve(rootDir, 'package.json'), 'utf-8')
   ) as PackageJson;
@@ -54,7 +54,7 @@ async function createPackageJson(entries: Record<string, string>) {
     './sizes.json': './sizes.json'
   };
 
-  Object.keys(entries).forEach(entryName => {
+  Object.keys(await entries).forEach(entryName => {
     (pkgExports as Record<string, unknown>)[`./${entryName}`] = {
       types: `./${entryName}/index.d.ts`,
       import: {
@@ -74,14 +74,14 @@ async function createPackageJson(entries: Record<string, string>) {
   );
 }
 
-async function createSizesJson(entries: Record<string, string>) {
+async function createSizesJson(entries: Promise<Record<string, string>>) {
   const gzipSizeStat: GzipStats = {
     total: { raw: 0, gzip: 0, br: 0, zstd: 0 },
     exports: {}
   };
 
   await Promise.all(
-    Object.keys(entries)
+    Object.keys(await entries)
       // .filter(([_entryName, filename]) => filename.endsWith('.mjs'))
       .map(async (entryName) => {
         const filePath = path.join(distDir, entryName, 'index.mjs');
@@ -125,7 +125,7 @@ async function createSizesJson(entries: Record<string, string>) {
 
   await Promise.all([
     copyAndCreateFiles(),
-    createPackageJson(await entriesPromise),
-    createSizesJson(await entriesPromise)
+    createPackageJson(entriesPromise),
+    createSizesJson(entriesPromise)
   ]);
 })();

@@ -42,7 +42,6 @@ interface TrackedReactPromise<T> extends PromiseLike<T> {
   reason?: unknown
 }
 
-// eslint-disable-next-line @eslint-react/no-unnecessary-use-prefix -- React.use polyfill
 export const use = typeof reactExports.use === 'function'
   ? reactExports.use
   // the polyfill arm is unreachable when testing against React 19+ (the capability
