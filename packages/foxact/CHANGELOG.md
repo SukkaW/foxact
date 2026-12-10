@@ -1,3 +1,12 @@
+# 0.3.14
+
+**Core Changes**
+
+- `useIntersection`: Add an optional `onIntersected` callback to `UseIntersectionArgs` that fires once when the target element enters the viewport (and again after calling `resetHasIntersected`), removing the need to watch `hasIntersected` in `useEffect`.
+- `useResizing`: Add optional `onResizeStart` and `onResizeEnd` callbacks to `UseResizingOptions` that fire once when resizing begins and once after resizing stops (`timeout` elapses).
+- `useClipboard`: Add an optional `onCopied(value)` callback alongside `onCopyError` that fires when copying succeeds, and export the `UseClipboardOption` type.
+- `createLocalStorageState` & `createSessionStorageState`: Return a 4th hook (`useOnChange`) that listens to stored value changes `(nextValue, prevValue, isExternal) => void` without triggering re-renders on the calling component. Pass `{ externalOnly: true }` as the second argument to react only to `StorageEvent` updates from other tabs or windows. Also export the `OnChangeHook`, `StorageChangeHandler`, and `UseStorageChangeOptions` types.
+
 # 0.3.13
 
 **Core Changes**
