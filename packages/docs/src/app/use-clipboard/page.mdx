@@ -30,6 +30,10 @@ const Demo = () => {
     usePromptAsFallback: false,
     // optional. When `window.prompt` is used as a fallback, this text will be shown in the prompt dialog
     promptFallbackText: 'Failed to copy to clipboard, please manually copy the text below.',
+    // optional. Triggers when copying to the clipboard succeeds
+    onCopied(value) {
+      notifications.show({ message: `Copied "${value}"!` });
+    },
     // optional. Triggers when copy failed and all fallbacks are disabled or also failed
     onCopyError(e) {
       notifications.show({ message: 'Failed to copy!' });

@@ -2,12 +2,14 @@ import 'client-only';
 
 import { createStorageStateFactory } from '../create-storage-state-factory';
 
+export type { OnChangeHook, StorageChangeHandler, UseStorageChangeOptions } from '../create-storage-state-factory';
+
 /**
  * @see https://foxact.skk.moe/create-local-storage-state
  *
  * @example
  * ```ts
- * const [useOpenState, useOpen, useSetOpen] = createLocalStorageState(
+ * const [useOpenState, useOpen, useSetOpen, useOnOpenChange] = createLocalStorageState(
  *   'open', // storage key
  *   false, // server default value
  *   { raw: false } // options
@@ -16,6 +18,7 @@ import { createStorageStateFactory } from '../create-storage-state-factory';
  * const [open, setOpen] = useOpenState();
  * const open = useOpen();
  * const setOpen = useSetOpen();
+ * useOnOpenChange((nextOpen, prevOpen, isExternal) => { ... });
  * ```
  */
 export const createLocalStorageState = createStorageStateFactory('localStorage');

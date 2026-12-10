@@ -15,7 +15,11 @@ Tracks whether a target element has *ever* entered the intersection of the viewp
 const [setIntersection, hasIntersected, resetHasIntersected] = useIntersection<HTMLElement>({
   rootRef: null, // optional, the ref of the ancestor element, defaults to the viewport
   rootMargin: '200px', // optional
-  disabled: false // optional, skip observing entirely
+  disabled: false, // optional, skip observing entirely
+  onIntersected: () => {
+    // optional, called only once, when the element enters the viewport
+    // (need resetHasIntersected to observe again)
+  }
 });
 ```
 

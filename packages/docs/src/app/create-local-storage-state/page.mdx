@@ -18,7 +18,12 @@ First, create a shared hooks with `createLocalStorageState`. It is recommended t
 ```tsx filename="src/context/sidebar-active.tsx" copy
 import { createLocalStorageState } from 'foxact/create-local-storage-state';
 
-export const [useSidebarActive, useSidebarActiveValue, useSetSidebarActive] = createLocalStorageState(
+export const [
+  useSidebarActive,
+  useSidebarActiveValue,
+  useSetSidebarActive,
+  useOnSidebarActiveChange
+] = createLocalStorageState(
   'sidebar-active', // The localStorage key
   /**
    * The initial value to use if there is no item in the local storage with the provided key,
@@ -45,7 +50,12 @@ And now you can use these hooks anywhere in your app:
 
 ```tsx filename="s../../components/sidebar.tsx" copy
 import { memo } from 'react';
-import { useSetSidebarActive, useSidebarActive, useSidebarActiveValue } from '../context/sidebar-active';
+import {
+  useSetSidebarActive,
+  useSidebarActive,
+  useSidebarActiveValue,
+  useOnSidebarActiveChange
+} from '../context/sidebar-active';
 
 function Sidebar() {
   const [sidebarActive, setSidebarActive] = useSidebarActive();
@@ -53,6 +63,13 @@ function Sidebar() {
   const sidebarActive = useSidebarActiveValue();
   // If you only need the setter, you can use useSetSidebarActive instead:
   const setSidebarActive = useSetSidebarActive();
+
+  // To run side effects when the stored value changes:
+  useOnSidebarActiveChange((nextValue, prevValue, isExternal) => {
+    // `isExternal` is `true` when updated from another tab/window (`StorageEvent`).
+    // Pass `{ externalOnly: true }` as the second argument to only react to cross-tab changes.
+    toast.info(`Sidebar active changed from ${prevValue} to ${nextValue}${isExternal ? ' externally' : ''}`);
+  });
 
   return (
     <div className={`sidebar ${sidebarActive ? 'active' : ''}`}>

@@ -7,9 +7,10 @@ import { useStableHandler } from '../use-stable-handler-only-when-you-know-what-
 type UseIntersectionObserverInit = Pick<IntersectionObserverInit, 'rootMargin' | 'root'>;
 
 export type UseIntersectionArgs = { disabled?: boolean } & UseIntersectionObserverInit & {
-  rootRef?: React.RefObject<HTMLElement> | null
+  rootRef?: React.RefObject<HTMLElement> | null,
+  onIntersected?: () => void
 };
-type ObserveCallback = (isVisible: boolean) => void;
+type ObserveCallback = () => void;
 interface Identifier {
   root: Element | Document | null,
   margin: string
@@ -26,12 +27,16 @@ const hasIntersectionObserver = typeof IntersectionObserver === 'function';
 export function useIntersection<T extends Element>({
   rootRef,
   rootMargin,
-  disabled
+  disabled,
+  onIntersected
 }: UseIntersectionArgs): [(element: T | null) => void, boolean, () => void] {
   const [visible, setVisible] = useState(false);
   const elementRef = useRef<T | null>(null);
 
-  const onVisible = useStableHandler(() => setVisible(true));
+  const onVisible = useStableHandler(() => {
+    setVisible(true);
+    onIntersected?.();
+  });
 
   useEffect(() => {
     if (hasIntersectionObserver) {
@@ -41,7 +46,7 @@ export function useIntersection<T extends Element>({
       if (el?.tagName) {
         return observe(
           el,
-          (isVisible) => isVisible && onVisible(),
+          onVisible,
           { root: rootRef?.current, rootMargin }
         );
       }
@@ -75,10 +80,11 @@ function observe(
   options: UseIntersectionObserverInit
 ): () => void {
   const { id, observer, elements } = createObserver(options);
-  elements.set(element, callback);
+  let unobserved = false;
+  const unobserve = () => {
+    if (unobserved) return;
+    unobserved = true;
 
-  observer.observe(element);
-  return function unobserve(): void {
     elements.delete(element);
     observer.unobserve(element);
 
@@ -86,14 +92,20 @@ function observe(
     if (elements.size === 0) {
       observer.disconnect();
       observers.delete(id);
-      const index = idList.findIndex(
-        (obj) => obj.root === id.root && obj.margin === id.margin
-      );
+      const index = idList.indexOf(id);
       if (index > -1) {
         idList.splice(index, 1);
       }
     }
   };
+
+  elements.set(element, () => {
+    unobserve();
+    callback();
+  });
+
+  observer.observe(element);
+  return unobserve;
 }
 
 function createObserver(options: UseIntersectionObserverInit): Observer {
@@ -119,7 +131,7 @@ function createObserver(options: UseIntersectionObserverInit): Observer {
       const callback = elements.get(entry.target);
       const isVisible = entry.isIntersecting || entry.intersectionRatio > 0;
       if (callback && isVisible) {
-        callback(isVisible);
+        callback();
       }
     });
   }, options);

@@ -1,6 +1,7 @@
 /* eslint-disable sukka/unicorn/no-unnecessary-global-this -- happy dom */
 import { after, before, describe, it } from 'mocha';
 import { expect } from 'earl';
+import sinon from 'sinon';
 
 import { act, render, screen } from '@testing-library/react';
 import { useResizing } from '.';
@@ -244,6 +245,123 @@ describe('useResizing', () => {
 
       clock.tick(1);
       expect(captured.isResizing).toEqual(false);
+    } finally {
+      clock.restore();
+    }
+  });
+
+  it('calls onResizeStart once on start edge and onResizeEnd once after timeout', () => {
+    initFakeTimers();
+    try {
+      const onResizeStart = sinon.spy();
+      const onResizeEnd = sinon.spy();
+      const { element, observer } = mount({ timeout: 100, onResizeStart, onResizeEnd });
+
+      expect(onResizeStart.callCount).toEqual(0);
+      expect(onResizeEnd.callCount).toEqual(0);
+
+      observer.trigger(element);
+      expect(onResizeStart.callCount).toEqual(1);
+      expect(onResizeEnd.callCount).toEqual(0);
+
+      // Subsequent frames while still resizing must not re-fire onResizeStart
+      clock.tick(50);
+      observer.trigger(element);
+      expect(onResizeStart.callCount).toEqual(1);
+      expect(onResizeEnd.callCount).toEqual(0);
+
+      clock.tick(99);
+      expect(onResizeEnd.callCount).toEqual(0);
+
+      clock.tick(1);
+      expect(onResizeEnd.callCount).toEqual(1);
+
+      // Next resize cycle fires both handlers once again
+      observer.trigger(element);
+      expect(onResizeStart.callCount).toEqual(2);
+      clock.tick(100);
+      expect(onResizeEnd.callCount).toEqual(2);
+    } finally {
+      clock.restore();
+    }
+  });
+
+  it('calls onResizeStart on initial observe when leading=true', () => {
+    initFakeTimers();
+    try {
+      const onResizeStart = sinon.spy();
+      const onResizeEnd = sinon.spy();
+      mount({ leading: true, timeout: 100, onResizeStart, onResizeEnd });
+
+      expect(onResizeStart.callCount).toEqual(1);
+      expect(onResizeEnd.callCount).toEqual(0);
+
+      clock.tick(100);
+      expect(onResizeEnd.callCount).toEqual(1);
+    } finally {
+      clock.restore();
+    }
+  });
+
+  it('does not call onResizeEnd when unmounted while resizing', () => {
+    initFakeTimers();
+    try {
+      const onResizeStart = sinon.spy();
+      const onResizeEnd = sinon.spy();
+      const { element, observer, view } = mount({ timeout: 100, onResizeStart, onResizeEnd });
+
+      observer.trigger(element);
+      expect(onResizeStart.callCount).toEqual(1);
+
+      view.unmount();
+      clock.tick(200);
+      expect(onResizeEnd.callCount).toEqual(0);
+    } finally {
+      clock.restore();
+    }
+  });
+
+  it('keeps refCallback stable when handlers change and invokes the latest callbacks', () => {
+    const start1 = sinon.spy();
+    const start2 = sinon.spy();
+    const end1 = sinon.spy();
+    const end2 = sinon.spy();
+
+    const refs: Array<React.RefCallback<Element>> = [];
+    function Probe({ onResizeStart, onResizeEnd }: Pick<UseResizingOptions, 'onResizeStart' | 'onResizeEnd'>) {
+      const [, refCallback] = useResizing({ timeout: 100, onResizeStart, onResizeEnd });
+      refs.push(refCallback);
+      return <div ref={refCallback} data-testid="stable-resize-probe" />;
+    }
+
+    const renderProbe = (onResizeStart: () => void, onResizeEnd: () => void) => render(
+      <Probe onResizeStart={onResizeStart} onResizeEnd={onResizeEnd} />
+    );
+    const rerenderProbe = (
+      view: ReturnType<typeof render>,
+      onResizeStart: () => void,
+      onResizeEnd: () => void
+    ) => view.rerender(<Probe onResizeStart={onResizeStart} onResizeEnd={onResizeEnd} />);
+
+    initFakeTimers();
+    try {
+      const instancesBefore = MockResizeObserver.instances.length;
+      const view = renderProbe(start1, end1);
+      const observer = MockResizeObserver.instances.at(-1)!;
+      const element = screen.getByTestId('stable-resize-probe');
+
+      rerenderProbe(view, start2, end2);
+      expect(refs[1]).toExactlyEqual(refs[0]);
+      expect(MockResizeObserver.instances.length).toEqual(instancesBefore + 1);
+      expect(observer.disconnected).toEqual(false);
+
+      observer.trigger(element);
+      clock.tick(100);
+
+      expect(start1.callCount).toEqual(0);
+      expect(start2.callCount).toEqual(1);
+      expect(end1.callCount).toEqual(0);
+      expect(end2.callCount).toEqual(1);
     } finally {
       clock.restore();
     }

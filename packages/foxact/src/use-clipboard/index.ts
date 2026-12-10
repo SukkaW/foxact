@@ -10,13 +10,14 @@ export class UseClipboardError extends Error {
   public readonly name = 'UseClipboardError';
 }
 
-interface UseClipboardOption {
+export interface UseClipboardOption {
   timeout?: number,
   /** @default true */
   useExecCommandAsFallback?: boolean,
   /** @default false */
   usePromptAsFallback?: boolean,
   promptFallbackText?: string,
+  onCopied?: (value: string) => void,
   onCopyError?: (error: Error) => void
 }
 
@@ -26,15 +27,17 @@ export function useClipboard({
   useExecCommandAsFallback = true,
   usePromptAsFallback = false,
   promptFallbackText = 'Failed to copy to clipboard, please manually copy the text below.',
+  onCopied,
   onCopyError
 }: UseClipboardOption = {}) {
   const [error, setError] = useState<Error | null>(null);
   const [copied, setCopied] = useState(false);
   const copyTimeoutRef = useRef<number | null>(null);
 
-  const stablizedOnCopyError = useStableHandler<[e: Error], void>(onCopyError || noop);
+  const stabilizedOnCopied = useStableHandler<[value: string], void>(onCopied || noop);
+  const stabilizedOnCopyError = useStableHandler<[e: Error], void>(onCopyError || noop);
 
-  const handleCopyResult = useCallback((isCopied: boolean) => {
+  const handleCopyResult = useCallback((isCopied: boolean, value: string) => {
     if (copyTimeoutRef.current) {
       clearTimeout(copyTimeoutRef.current);
     }
@@ -42,19 +45,22 @@ export function useClipboard({
       copyTimeoutRef.current = window.setTimeout(setCopied, timeout, false);
     }
     setCopied(isCopied);
-  }, [timeout]);
+    if (isCopied) {
+      stabilizedOnCopied(value);
+    }
+  }, [timeout, stabilizedOnCopied]);
 
   const handleCopyError = useCallback((e: Error) => {
     setError(e);
-    stablizedOnCopyError(e);
-  }, [stablizedOnCopyError]);
+    stabilizedOnCopyError(e);
+  }, [stabilizedOnCopyError]);
 
   const copy = useCallback(async (valueToCopy: string) => {
     try {
       const copyResult = await copyToClipboard(valueToCopy, useExecCommandAsFallback, usePromptAsFallback, promptFallbackText);
       if (typeof copyResult === 'boolean') {
         if (copyResult) {
-          handleCopyResult(true);
+          handleCopyResult(true, valueToCopy);
         }
       } else {
         handleCopyError(copyResult);

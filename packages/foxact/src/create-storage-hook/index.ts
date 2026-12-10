@@ -1,8 +1,10 @@
 import 'client-only';
 import { useSyncExternalStore, useCallback, useMemo } from 'react';
 import { noop } from '../noop';
+import { useEffect } from '../use-abortable-effect';
 import { useLayoutEffect } from '../use-isomorphic-layout-effect';
 import { noSSRError } from '../no-ssr';
+import { useStableHandler } from '../use-stable-handler-only-when-you-know-what-you-are-doing-or-you-will-be-fired';
 
 import { identity } from 'foxts/identity';
 import { isFunction } from 'foxts/is-function';
@@ -34,10 +36,47 @@ export interface UseStorageParserOption<T> {
   deserializer: Deserializer<T>
 }
 
-export function createStorage(type: StorageType) {
-  const FOXACT_LOCAL_STORAGE_EVENT_KEY = type === 'localStorage' ? 'foxact-use-local-storage' : 'foxact-use-session-storage';
+export interface UseStorageChangeOptions {
+  /**
+   * When `true`, only invoke the callback for changes originating from
+   * another document/tab (`StorageEvent`), ignoring writes made by the
+   * current tab.
+   *
+   * @default false
+   */
+  externalOnly?: boolean
+}
 
-  const foxactHookName = type === 'localStorage' ? 'foxact/use-local-storage' : 'foxact/use-session-storage';
+export type StorageChangeHandler<T> = (
+  nextValue: T,
+  prevValue: T,
+  isExternal: boolean
+) => void;
+
+function getStorageEventKey(type: StorageType) {
+  return type === 'localStorage' ? 'foxact-use-local-storage' : 'foxact-use-session-storage';
+}
+
+function getFoxactHookName(type: StorageType) {
+  return type === 'localStorage' ? 'foxact/use-local-storage' : 'foxact/use-session-storage';
+}
+
+function readStorageItem(type: StorageType, foxactHookName: string, key: string) {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+  try {
+    return window[type].getItem(key);
+  } catch {
+    console.warn(`[${foxactHookName}] Failed to get value from ${type}, it might be blocked`);
+    return null;
+  }
+}
+
+export function createStorage(type: StorageType) {
+  const FOXACT_LOCAL_STORAGE_EVENT_KEY = getStorageEventKey(type);
+
+  const foxactHookName = getFoxactHookName(type);
 
   function getServerSnapshotWithoutServerValue(): never {
     throw noSSRError(`[${foxactHookName}] cannot be used on the server without a serverValue`);
@@ -73,17 +112,7 @@ export function createStorage(type: StorageType) {
       }
     };
 
-  const getStorageItem = (key: string) => {
-    if (typeof window === 'undefined') {
-      return null;
-    }
-    try {
-      return window[type].getItem(key);
-    } catch {
-      console.warn(`[${foxactHookName}] Failed to get value from ${type}, it might be blocked`);
-      return null;
-    }
-  };
+  const getStorageItem = (key: string) => readStorageItem(type, foxactHookName, key);
 
   const useSetStorage = <T>(
     key: string,
@@ -242,4 +271,105 @@ export function createStorage(type: StorageType) {
     useSetStorage,
     useStorage
   };
+}
+
+export function createStorageChange(type: StorageType) {
+  const FOXACT_STORAGE_EVENT_KEY = getStorageEventKey(type);
+  const foxactHookName = getFoxactHookName(type);
+
+  function useStorageChange<T>(
+    key: string,
+    serverValue: NotUndefined<T>,
+    options: UseStorageRawOption | UseStorageParserOption<T>,
+    callback: StorageChangeHandler<T>,
+    changeOptions?: UseStorageChangeOptions
+  ): void;
+  function useStorageChange<T>(
+    key: string,
+    serverValue: undefined,
+    options: UseStorageRawOption | UseStorageParserOption<T>,
+    callback: StorageChangeHandler<T | null>,
+    changeOptions?: UseStorageChangeOptions
+  ): void;
+  function useStorageChange<T>(
+    key: string,
+    serverValue: NotUndefined<T> | undefined,
+    options: UseStorageRawOption | UseStorageParserOption<T>,
+    callback: StorageChangeHandler<T> | StorageChangeHandler<T | null>,
+    changeOptions?: UseStorageChangeOptions
+  ): void {
+    const serializer: Serializer<T> = options.raw ? identity : options.serializer;
+    const deserializer: Deserializer<T> = options.raw ? identity : options.deserializer;
+    const externalOnly = changeOptions?.externalOnly ?? false;
+    const stabilizedCallback = useStableHandler(callback);
+
+    useEffect((signal) => {
+      const defaultRaw = serverValue === undefined ? null : serializer(serverValue);
+      const normalizeRaw = (raw: string | null) => raw ?? defaultRaw;
+      const resolveValue = (raw: string | null): T | null => (
+        raw === null
+          ? (serverValue === undefined ? null : serverValue)
+          : deserializer(raw)
+      );
+
+      let prevRaw = readStorageItem(type, foxactHookName, key);
+      let prevNormalized = normalizeRaw(prevRaw);
+
+      const handleChange = (isExternal: boolean) => {
+        const nextRaw = readStorageItem(type, foxactHookName, key);
+        const nextNormalized = normalizeRaw(nextRaw);
+        if (nextNormalized === prevNormalized) {
+          prevRaw = nextRaw;
+          return;
+        }
+
+        const previousRaw = prevRaw;
+        prevRaw = nextRaw;
+        prevNormalized = nextNormalized;
+
+        if (externalOnly && !isExternal) {
+          return;
+        }
+
+        let nextValue: T | null;
+        let prevValue: T | null;
+        try {
+          nextValue = resolveValue(nextRaw);
+          prevValue = resolveValue(previousRaw);
+        } catch (e) {
+          console.warn(e);
+          return;
+        }
+
+        if (Object.is(nextValue, prevValue)) {
+          return;
+        }
+
+        (stabilizedCallback as StorageChangeHandler<T | null>)(nextValue, prevValue, isExternal);
+      };
+
+      const handleStorageEvent = (e: StorageEvent) => {
+        if (e.storageArea && e.storageArea !== window[type]) {
+          return;
+        }
+        if (
+          !('key' in e)
+          || e.key === null
+          || e.key === key
+        ) {
+          handleChange(true);
+        }
+      };
+      const handleCustomStorageEvent = (e: CustomStorageEvent) => {
+        if (e.detail === key) {
+          handleChange(false);
+        }
+      };
+
+      window.addEventListener('storage', handleStorageEvent, { signal });
+      window.addEventListener(FOXACT_STORAGE_EVENT_KEY, handleCustomStorageEvent, { signal });
+    }, [key, serverValue, serializer, deserializer, externalOnly, stabilizedCallback]);
+  }
+
+  return useStorageChange;
 }

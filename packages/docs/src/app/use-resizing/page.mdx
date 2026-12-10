@@ -67,7 +67,13 @@ const [isResizing, ref] = useResizing({
   // By setting this option to `true`, the first callback will be treated as a resize.
   //
   // Default: false (more intuitive and is most likely what you want)
-  leading: false
+  leading: false,
+
+  // Optional, called once when resizing starts.
+  onResizeStart: () => {},
+
+  // Optional, called once after resizing stops (when `timeout` elapses).
+  onResizeEnd: () => {}
 });
 ```
 

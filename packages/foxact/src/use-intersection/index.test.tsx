@@ -1,5 +1,6 @@
 import { after, before, describe, it } from 'mocha';
 import { expect } from 'earl';
+import sinon from 'sinon';
 
 import { act, render, screen } from '@testing-library/react';
 import { useIntersection } from '.';
@@ -186,5 +187,64 @@ describe('useIntersection', () => {
     observer.trigger([{ target: elements[0], isIntersecting: true, intersectionRatio: 1 }]);
     expect(visibles[0]).toEqual(true);
     expect(visibles[1]).toEqual(false);
+  });
+
+  it('calls onIntersected once when the element enters the viewport', () => {
+    const onIntersected = sinon.spy();
+    const { element, observer } = mount({ onIntersected });
+
+    expect(onIntersected.callCount).toEqual(0);
+
+    observer!.trigger([
+      { target: element, isIntersecting: true, intersectionRatio: 0.5 },
+      { target: element, isIntersecting: true, intersectionRatio: 1 }
+    ]);
+
+    expect(onIntersected.callCount).toEqual(1);
+  });
+
+  it('calls onIntersected again after resetVisible and a subsequent intersection', () => {
+    const onIntersected = sinon.spy();
+    const { captured, element, observer } = mount({ onIntersected });
+
+    observer!.trigger([{ target: element, isIntersecting: true, intersectionRatio: 1 }]);
+    expect(onIntersected.callCount).toEqual(1);
+
+    act(() => captured.reset());
+
+    const newObserver = MockIntersectionObserver.instances.at(-1)!;
+    newObserver.trigger([{ target: element, isIntersecting: true, intersectionRatio: 1 }]);
+    expect(onIntersected.callCount).toEqual(2);
+  });
+
+  it('does not recreate the observer when onIntersected changes and invokes the latest callback', () => {
+    const rootMargin = `${++uniqueMarginCounter}px`;
+    const first = sinon.spy();
+    const second = sinon.spy();
+
+    function Probe({ onIntersected }: { onIntersected: () => void }) {
+      const [setRef] = useIntersection<HTMLDivElement>({ rootMargin, onIntersected });
+      return <div ref={setRef} data-testid="stable-callback-probe" />;
+    }
+
+    const instancesBefore = MockIntersectionObserver.instances.length;
+    const view = render(<Probe onIntersected={first} />);
+    const observer = MockIntersectionObserver.instances.at(-1)!;
+    const element = screen.getByTestId('stable-callback-probe');
+
+    view.rerender(<Probe onIntersected={second} />);
+    expect(MockIntersectionObserver.instances.length).toEqual(instancesBefore + 1);
+    expect(observer.disconnected).toEqual(false);
+
+    observer.trigger([{ target: element, isIntersecting: true, intersectionRatio: 1 }]);
+    expect(first.callCount).toEqual(0);
+    expect(second.callCount).toEqual(1);
+  });
+
+  it('does not call onIntersected when disabled', () => {
+    const onIntersected = sinon.spy();
+    mount({ disabled: true, onIntersected });
+
+    expect(onIntersected.callCount).toEqual(0);
   });
 });
