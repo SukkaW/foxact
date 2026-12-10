@@ -25,8 +25,7 @@ jobs:
         with:
           install: false
           cache: true
-      - name: Setup node
-        uses: actions/setup-node@v6
+      - uses: actions/setup-node@v6
         with:
           node-version-file: ".node-version"
           check-latest: true
